@@ -410,6 +410,13 @@ function uid(){return Math.random().toString(36).slice(2,10);}
 function parseMonto(txt){
   var t=String(txt==null?"":txt).trim().replace(/\s/g,"").replace(/\$/g,"");
   if(!t) return NaN;
+  // "5000+3000" suma varios montos en el mismo campo
+  if(t.indexOf("+")>=0){
+    var ps=t.split("+").filter(function(x){return x!=="";}), tot=0;
+    if(!ps.length) return NaN;
+    for(var i=0;i<ps.length;i++){var n=parseMonto(ps[i]); if(isNaN(n)) return NaN; tot+=n;}
+    return Math.round(tot*100)/100;
+  }
   var pto=t.lastIndexOf("."), com=t.lastIndexOf(",");
   if(pto>=0 && com>=0){
     var dec = pto>com ? "." : ",";
@@ -1091,7 +1098,7 @@ function sheetSolana(id){
     '<div class="amt"><span class="cur">$</span><input id="f-sbal" inputmode="decimal" placeholder="0" '
     +'value="'+(e?e.balance:"")+'" oninput="fitAmt(this)"></div>'
     +fText("f-sdate","Fecha",e?e.date:today(),"","date")
-    +fText("f-snote","Nota (opcional)",e?e.note:"","ej: 1.375 SOL, retiré ganancias…"),
+    +fText("f-snote","Nota (opcional)",e?e.note:"","ej: depósito, retiré ganancias…"),
     btns("guardarSolana("+(id?"'"+id+"'":"null")+")", id?"delRec('solana','"+id+"')":null));
   setTimeout(function(){var i=el("f-sbal"); if(i) fitAmt(i);},0);
 }
@@ -1105,6 +1112,30 @@ function guardarSolana(id){
   save(); closeSheet(); refresh();
   toast("Saldo guardado ✓");
 }
+var _botRango="S";
+var BOT_RANGOS=[["D","1D",1],["S","1S",7],["M","1M",30],["T","Todo",null]];
+// Como Phantom: el cambio se mide contra el último saldo anotado antes del rango (o el primero que haya dentro)
+function botCambio(rango){
+  var l=solanaOrdenado(); if(!l.length) return null;
+  var r=BOT_RANGOS.filter(function(x){return x[0]===rango;})[0]||BOT_RANGOS[1];
+  var ini=r[2]==null?"":Finance.plus(today(),-r[2]);
+  var dentro=l.filter(function(e){return e.date>=ini;}), antes=l.filter(function(e){return e.date<ini;});
+  var pts=(antes.length?[antes[antes.length-1]]:[]).concat(dentro);
+  var vals=pts.map(function(e){return toUSD(e.balance,e.currency);});
+  if(vals.length<2) return {vals:vals,delta:0,pct:0,ok:false};
+  var d=vals[vals.length-1]-vals[0];
+  return {vals:vals,delta:d,pct:vals[0]>0?d/vals[0]*100:0,ok:true};
+}
+function setBotRango(k){_botRango=k;rSolana();}
+function botChart(vals,color){
+  if(vals.length<2) return "";
+  var mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals),sp=(mx-mn)||1,W=100,H=60;
+  var pts=vals.map(function(v,i){return (i/(vals.length-1)*W).toFixed(2)+","+(H-6-(v-mn)/sp*(H-12)).toFixed(2);});
+  return '<svg viewBox="0 0 100 60" preserveAspectRatio="none" style="width:100%;height:130px;display:block">'
+    +'<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+color+'" stop-opacity=".28"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'
+    +'<polygon points="0,'+H+' '+pts.join(" ")+' '+W+','+H+'" fill="url(#bg)"/>'
+    +'<polyline points="'+pts.join(" ")+'" fill="none" stroke="'+color+'" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+}
 function rSolana(){
   var l=solanaOrdenado(), ultimo=solanaUltimo();
   var saldo=ultimo?toUSD(ultimo.balance,ultimo.currency):0;
@@ -1114,23 +1145,25 @@ function rSolana(){
   var winRate=deltas.length?Math.round(deltas.filter(function(d){return d.delta>0;}).length/deltas.length*100):null;
   var mejor=deltas.length?deltas.reduce(function(a,b){return b.delta>a.delta?b:a;}):null;
   var peor=deltas.length?deltas.reduce(function(a,b){return b.delta<a.delta?b:a;}):null;
-  var serie=l.map(function(e){return toUSD(e.balance,e.currency);});
-  var tendenciaArriba = serie.length<2 || serie[serie.length-1]>=serie[0];
+  var ch=botCambio(_botRango), serie=ch?ch.vals:[];
+  var tendenciaArriba=!ch||!ch.ok||ch.delta>=0;
+  var col=tendenciaArriba?T.grn:T.red;
 
   el("s-solana").innerHTML=
     '<div class="hero" style="background:linear-gradient(160deg,'
      +(tendenciaArriba?T.heroPos:T.heroNeg)+' 0%,var(--card) 58%);border-color:'
      +(tendenciaArriba?T.bordePos:T.bordeNeg)+'">'
-     +'<div class="hero-l">Bot Solana · saldo actual</div>'
+     +'<div class="hero-l">Bot de trading · saldo</div>'
      +'<div class="hero-v num">'+(ultimo?money(saldo):"—")+'</div>'
      +'<div class="hero-s">'
      +(!ultimo? "Sin registros todavía"
-       : '<span class="'+(ultimoDelta?(ultimoDelta.delta>=0?"g":"r"):"m")+'">'
-         +(ultimoDelta
-           ? (ultimoDelta.delta>=0?"▲ +":"▼ ")+money(Math.abs(ultimoDelta.delta))+" desde "+dayLabel(ultimoDelta.prev.date)
-           : "primer registro · "+dayLabel(ultimo.date))
-         +'</span>')
+       : (ch&&ch.ok
+         ? '<span class="bot-pill '+(ch.delta>=0?"g":"r")+'">'+(ch.delta>=0?"+":"−")+money(Math.abs(ch.delta))
+           +' · '+(ch.delta>=0?"+":"−")+Math.abs(ch.pct).toFixed(2)+'%</span>'
+         : '<span class="m">primer registro · '+dayLabel(ultimo.date)+'</span>'))
      +'</div>'
+     +(ultimo?'<div class="bot-chart">'+botChart(serie,col)+'</div>':'')
+     +(ultimo?'<div class="bot-ranges">'+BOT_RANGOS.map(function(r){return '<button class="'+(r[0]===_botRango?"on":"")+'" onclick="setBotRango(\''+r[0]+'\')">'+r[1]+'</button>';}).join("")+'</div>':'')
      +'<div class="hero-row">'
       +'<div class="hero-chip"><div class="l">Este mes</div><div class="v num '+(cambioMes>=0?"g":"r")+'">'
       +(cambioMes>=0?"+":"")+kmoney(cambioMes)+'</div></div>'
@@ -1140,9 +1173,6 @@ function rSolana(){
      +'</div></div>'
 
     +'<button class="btn" style="width:100%;margin-top:16px" onclick="sheetSolana()">+ Actualizar saldo</button>'
-
-    +(serie.length>1?'<div class="sec">Evolución</div><div class="card" style="padding:16px 16px 8px">'
-      +areaChart(serie,tendenciaArriba?T.grn:T.red)+'</div>':"")
 
     +(mejor&&peor&&deltas.length>1?'<div class="grid2" style="margin-top:14px">'
       +'<div class="tile"><div class="l">Mejor cambio</div><div class="v num g">+'+money(mejor.delta)
@@ -1810,7 +1840,7 @@ function areaChart(vals,color){
 var TITLES={colombia:"Plan Colombia",alertas:"Alertas",resumen:"Resumen",movs:"Movimientos",tarjetas:"Tarjetas",portafolio:"Portafolio",
   mas:"Más",cobrar:"Por cobrar",pagar:"Por pagar",horas:"Horas de trabajo",ajustes:"Ajustes",
   precios:"Precios",presupuesto:"Presupuesto",subs:"Suscripciones",tarjeta:"Tarjeta",
-  trabajo:"Horas de trabajo",semanal:"Balance semanal",saava:"Saava",usports:"USPORTS",cash:"Cash",solana:"Bot Solana"};
+  trabajo:"Horas de trabajo",semanal:"Balance semanal",saava:"Saava",usports:"USPORTS",cash:"Cash",solana:"Bot de trading"};
 var SUBS={colombia:1,alertas:1,cobrar:1,pagar:1,cash:1,horas:1,ajustes:1,precios:1,presupuesto:1,subs:1,tarjeta:1,trabajo:1,semanal:1,saava:1,usports:1,solana:1};
 function go(s){
   screen=s;
@@ -2420,16 +2450,31 @@ function closeSheet(){el("bd").classList.remove("on");el("sh").classList.remove(
 function fAmount(v,cur){
   return '<div class="amt-row"><div class="amt"><span class="cur">$</span>'
     +'<input id="f-amount" inputmode="decimal" placeholder="0" value="'+(v==null?"":v)+'"'
-    +' oninput="fitAmt(this);updWeek()"></div>'
+    +' oninput="fitAmt(this);amtSum();updWeek()"></div>'
+    +'<button type="button" class="amt-plus" aria-label="Sumar otro monto" onclick="amtPlus()">+</button>'
     +'<div class="seg mini cur-seg">'
     +'<button id="cur-USD" class="'+(cur!=="COP"?"on":"")+'" onclick="setCur(\'USD\')">USD</button>'
-    +'<button id="cur-COP" class="'+(cur==="COP"?"on":"")+'" onclick="setCur(\'COP\')">COP</button></div></div>';
+    +'<button id="cur-COP" class="'+(cur==="COP"?"on":"")+'" onclick="setCur(\'COP\')">COP</button></div></div>'
+    +'<div class="amt-sum" id="amt-sum"></div>';
+}
+// "+" junto al monto: 5000 + 3000 se suma ahí mismo, sin hacerlo de cabeza
+function amtPlus(){
+  var i=el("f-amount"); if(!i) return;
+  var v=i.value.trim();
+  if(v&&!/\+$/.test(v)){i.value=v+"+"; fitAmt(i); amtSum();}
+  i.focus(); try{i.setSelectionRange(i.value.length,i.value.length);}catch(e){}
+}
+function amtSum(){
+  var i=el("f-amount"), b=el("amt-sum"); if(!i||!b) return;
+  var suma=i.value.indexOf("+")>=0, t=suma?parseMonto(i.value):NaN;
+  b.textContent=(suma&&!isNaN(t))?"= "+fmt(t,_cur||"USD"):"";
+  b.classList.toggle("on",!!b.textContent);
 }
 // fecha, área y reparto casi nunca se tocan: van plegados para que el formulario quepa en la pantalla
 function masOpciones(inner,resumen){
   return '<details class="more"><summary>Más opciones <span>'+(resumen||'')+'</span></summary>'+inner+'</details>';
 }
-function fitAmt(i){i.style.width=Math.max(3,(i.value||"0").length+0.5)+"ch";}
+function fitAmt(i){var t=String(i.value==null?"":i.value);if(i.classList){var su=t.indexOf("+")>=0;i.classList.toggle("sum",su);var rw=i.closest&&i.closest(".amt-row");if(rw)rw.classList.toggle("wide",su);}i.style.width=t.indexOf("+")>=0?"100%":Math.max(3,(t||"0").length+0.5)+"ch";}
 var _cur="USD", _curManual=false;
 function setCur(c,auto){_cur=c; if(!auto) _curManual=true;
   el("cur-USD").classList.toggle("on",c==="USD");el("cur-COP").classList.toggle("on",c==="COP");
@@ -2854,7 +2899,7 @@ function delRec(coll,id){
 <script>
 /* ═══════════════ BOOT ═══════════════ */
 var publicSession=null;
-var APP_VERSION="2026.10.26.13";   // súbela cada vez que publiques, para saber qué copia tiene el celular
+var APP_VERSION="2026.11.20.14";   // súbela cada vez que publiques, para saber qué copia tiene el celular
 function start(){
   window.__started=true;
   storageOK=probarStorage();

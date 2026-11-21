@@ -723,6 +723,28 @@ test('contrato de un proyecto: el pago cae en Trusty Handyman, el mapa sale en R
  ctx.D.trips=[];ctx.go('resumen');assert(!el('s-resumen').innerHTML.includes('map-card'));
 });
 
+test('monto con +: suma varios montos en el mismo campo y guarda el total',()=>{
+ const {ctx,el}=app();
+ assert.equal(ctx.parseMonto('5000+3000'),8000);assert.equal(ctx.parseMonto('5.000 + 3.000+1.500'),9500);assert.equal(ctx.parseMonto('12.50+7.25'),19.75);
+ assert.equal(ctx.parseMonto('5000+'),5000);assert(isNaN(ctx.parseMonto('+')));assert(isNaN(ctx.parseMonto('5000+abc')));assert.equal(ctx.parseMonto('4500'),4500);
+ ctx.addKind='gasto';ctx.sheetAdd?ctx.sheetAdd():ctx.openAdd&&ctx.openAdd();
+ ctx.fAmount(null,'COP').includes('amt-plus')||assert.fail('falta el botón +');
+ el('f-amount').value='5000';ctx.amtPlus();assert.equal(el('f-amount').value,'5000+');ctx.amtPlus();assert.equal(el('f-amount').value,'5000+');
+ el('f-amount').value='5000+3000';ctx.amtSum();assert(el('amt-sum').textContent.includes('8,000'));assert.equal(ctx.num('f-amount'),8000);
+});
+
+test('bot de trading estilo Phantom: cambio y % por rango, base antes del rango, tabs',()=>{
+ const {ctx,el}=app();ctx.today=()=>'2026-11-20';
+ ctx.D.settings.solanaOn=true;
+ ctx.D.solana=[{id:'a',date:'2026-10-01',balance:100,currency:'USD'},{id:'b',date:'2026-11-10',balance:110,currency:'USD'},{id:'c',date:'2026-11-19',balance:99,currency:'USD'},{id:'d',date:'2026-11-20',balance:121,currency:'USD'}];
+ let c=ctx.botCambio('S');assert.equal(c.ok,true);assert.equal(c.delta,11);assert(Math.abs(c.pct-10)<0.01);
+ c=ctx.botCambio('D');assert.equal(c.delta,11);c=ctx.botCambio('M');assert.equal(c.delta,21);c=ctx.botCambio('T');assert.equal(c.delta,21);
+ ctx.D.solana=[{id:'a',date:'2026-11-20',balance:50,currency:'USD'}];assert.equal(ctx.botCambio('T').ok,false);
+ ctx.D.solana=[{id:'a',date:'2026-11-01',balance:100,currency:'USD'},{id:'d',date:'2026-11-20',balance:80,currency:'USD'}];
+ ctx.go('solana');const h=el('s-solana').innerHTML;assert(h.includes('bot-pill r')&&h.includes('−20.00%')&&h.includes('bot-ranges'));
+ ctx.setBotRango('M');assert(el('s-solana').innerHTML.includes('class="on" onclick="setBotRango(\'M\')"'));
+});
+
 test('map: projection, framing, city lookup with aliases and no accents, online geocoding fallback',async()=>{
  const {ctx}=app();
  const [x,y]=ctx.mapXY(41.88,-87.63);assert(Math.abs(x-184.7)<0.1&&Math.abs(y-96.2)<0.1);assert.equal(ctx.mapXY(0,0).join(),'360,180');assert.equal(ctx.mapXY(90,-180).join(),'0,0');
