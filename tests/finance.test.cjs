@@ -22,9 +22,9 @@ function app(){
  for(const m of html.matchAll(/<script(?: src="([^"]+)")?>([\s\S]*?)<\/script>/g)){if(m[1]){if(/planning|flow|splitui|importui|metas|cloudui|fixed|income|fijos|worldmap|mapa|viajes|vigilar|wizard|onboarding|faceid/.test(m[1]))vm.runInContext(fs.readFileSync(path.join(dir,m[1]),'utf8'),ctx);}else vm.runInContext(m[2],ctx);}
  ctx.D=ctx.normalize(JSON.parse(JSON.stringify(ctx.SEED)));ctx.curMonth='2026-09';return {ctx,el};
 }
-test('legacy JSON roundtrip preserves custom fields, balances, IDs and references',()=>{const {ctx}=app();const fixture={...empty(),custom:{kept:true},investments:[],income:[{id:'tip',source:'Propinas',date:'2026-09-07',amount:40,currency:'USD',custom:'keep'}],expenses:[{id:'e',date:'2026-09-07',desc:'Groceries',category:'Mercado',amount:80,currency:'USD',spread:4}],cafe_hours:[{id:'h',date:'2026-09-07',hours:6,tipId:'tip'}],assets:[{id:'car',name:'Jetta',type:'Vehículo',value:6000,currency:'USD'}]};let normalized=ctx.normalize(structuredClone(fixture));let roundtrip=ctx.normalize(JSON.parse(JSON.stringify(normalized)));assert.equal(JSON.stringify(roundtrip),JSON.stringify(normalized));assert.equal(roundtrip.custom.kept,true);assert.equal(roundtrip.income[0].custom,'keep');assert.equal(roundtrip.cafe_hours[0].tipId,'tip');assert.equal(roundtrip.assets.length,1);});
+test('legacy JSON roundtrip preserves custom fields, balances, IDs and references',()=>{const {ctx}=app();const fixture={...empty(),custom:{kept:true},investments:[],income:[{id:'tip',source:'Propinas',date:'2026-09-07',amount:40,currency:'USD',custom:'keep'}],expenses:[{id:'e',date:'2026-09-07',desc:'Groceries',category:'Mercado',amount:80,currency:'USD',spread:4}],cafe_hours:[{id:'h',date:'2026-09-07',hours:6,tipId:'tip'}],assets:[{id:'car',name:'Jetta',type:'Vehículo',value:6000,currency:'USD'}]};let normalized=ctx.normalize(structuredClone(fixture));let roundtrip=ctx.normalize(JSON.parse(JSON.stringify(normalized)));assert.equal(JSON.stringify(roundtrip),JSON.stringify(normalized));assert.equal(roundtrip.custom.kept,true);assert.equal(roundtrip.income[0].custom,'keep');assert.equal(roundtrip.cafe_hours[0].tipId,'tip');assert.equal(roundtrip.assets.filter(a=>!a.systemCash).length,1);});
 test('every screen renders with empty and populated JSON without NaN or undefined styles',()=>{const {ctx,el}=app();for(const populated of [false,true]){if(populated){ctx.D.assets.push({id:'car',name:'Jetta',type:'Vehículo',value:6000,currency:'USD'});ctx.D.settings.colombia={start:'2026-10',saavaRevenue:2500,saavaCosts:800,livingCosts:1200};ctx.D.income.push({id:'i',date:'2026-09-07',source:'Saava',venture:'Saava',amount:2500,currency:'USD'});ctx.D.expenses.push({id:'e',date:'2026-09-07',desc:'Inventario',area:'Saava',category:'Otros',amount:800,currency:'USD'});}for(const screen of Object.keys(ctx.TITLES).filter(s=>s!=='tarjeta')){ctx.go(screen);assert(!el('s-'+screen).innerHTML.includes('NaN'),screen);assert(!el('s-'+screen).innerHTML.includes('undefined'),screen);}}});
-test('editing linked tips updates one income and Jetta registration is idempotent',()=>{const {ctx}=app();let h={id:'h',date:'2026-09-07',hours:6};ctx.D.cafe_hours.push(h);ctx.sincronizarPropina(h,40);ctx.sincronizarPropina(h,60);assert.equal(ctx.D.income.length,1);assert.equal(ctx.D.income[0].amount,60);assert.equal(ctx.D.income[0].id,h.tipId);ctx.registerJetta();ctx.registerJetta();assert.equal(ctx.D.assets.length,1);assert.equal(ctx.D.assets[0].value,6000);assert.equal(F.projection(ctx.D).liquid,0);});
+test('editing linked tips updates one income and Jetta registration is idempotent',()=>{const {ctx}=app();let h={id:'h',date:'2026-09-07',hours:6};ctx.D.cafe_hours.push(h);ctx.sincronizarPropina(h,40);ctx.sincronizarPropina(h,60);assert.equal(ctx.D.income.length,1);assert.equal(ctx.D.income[0].amount,60);assert.equal(ctx.D.income[0].id,h.tipId);ctx.registerJetta();ctx.registerJetta();assert.equal(ctx.D.assets.filter(a=>!a.systemCash).length,1);assert.equal(ctx.D.assets.filter(a=>!a.systemCash)[0].value,6000);assert.equal(F.projection(ctx.D).liquid,0);});
 test('saving and editing area preserves the original category and custom JSON fields',()=>{const {ctx,el}=app();ctx.D.expenses.push({id:'e',date:'2026-09-07',desc:'Gasolina',amount:20,currency:'USD',category:'Transporte',spread:4,custom:'retained'});el('f-amount').value='35';el('f-desc').value='Gasolina';el('f-date').value='2026-09-07';el('f-area').value='Carro';ctx._cur='USD';ctx._cat='Transporte';ctx.saveExp('e');assert.equal(ctx.D.expenses[0].area,'Carro');assert.equal(ctx.D.expenses[0].spread,4);assert.equal(ctx.D.expenses[0].category,'Transporte');assert.equal(ctx.D.expenses[0].custom,'retained');assert.equal(F.weekly(ctx.D,'2026-09-07','Personal').spent,0);assert.equal(F.weekly(ctx.D,'2026-09-07','Carro').spent,35);});
 
 test('salary appears in Personal, monthly totals and alerts without modifying JSON',()=>{const {ctx,el}=app();ctx.D.settings.rate=17;ctx.D.cafe_hours=[{id:'h',date:'2026-09-07',hours:6}];ctx.D.income=[{id:'t',date:'2026-09-07',source:'Propinas',amount:40,currency:'USD'}];ctx.D.expenses=[{id:'e',date:'2026-09-07',desc:'Comida',category:'Mercado',amount:100,currency:'USD'}];const before=JSON.stringify(ctx.D);assert.equal(F.weekly(ctx.D,'2026-09-07','Personal').net,42);assert.equal(F.weekly(ctx.D,'2026-09-07','Saava').received,0);assert.equal(ctx.monthData('2026-09').inc,142);assert(!F.alerts(ctx.D,'2026-09-13').some(a=>a.target==='movs'));ctx.rResumen();assert(el('s-resumen').innerHTML.includes('Personal'));ctx.rMovs();assert(el('s-movs').innerHTML.includes('Salario por horas'));assert.equal(JSON.stringify(ctx.D),before);ctx.D.cafe_hours[0].hours=8;assert.equal(ctx.monthData('2026-09').inc,176);ctx.D.cafe_hours=[];assert.equal(ctx.monthData('2026-09').inc,40);});
@@ -249,7 +249,7 @@ test('Apple Pay inbox: lists pending payments, saves with category, never duplic
   if(o.method==='DELETE'){const ids=decodeURIComponent(url.split('id=in.(')[1].slice(0,-1)).split(',');rows=rows.filter(r=>!ids.includes(r.id));return {ok:true,status:204,data:null,text:''};}
   return {ok:true,status:200,data:'x'.repeat(64),text:''};};
  await ctx.cloudInboxPull(true);assert.equal(ctx.inboxCount(),3);
- assert(ctx.inboxBanner().includes('3 pagos por confirmar'));
+ assert(ctx.inboxBanner().includes('3 movimientos por confirmar'));
  ctx.go('inbox');assert(el('s-inbox').innerHTML.includes("Wendy&#39;s")||el('s-inbox').innerHTML.includes("Wendy's"));assert(el('s-inbox').innerHTML.includes('Restaurante'));
  await ctx.cloudInboxAccept('a1');
  const e=ctx.D.expenses.find(x=>x.fromInbox==='a1');assert.equal(e.amount,16.56);assert.equal(e.currency,'USD');assert.equal(e.category,'Restaurante');assert.equal(e.desc,"Wendy's");
@@ -269,7 +269,7 @@ test('Apple Pay setup card creates the key once and never persists it',async()=>
  await ctx.cloudMakeToken();assert.equal(ctx.cloudToken,tok);
  const html=ctx.cloudApplePayCard();assert(html.includes('Copia tu llave ahora'));assert(html.includes('capture_expense'));assert(!html.includes(tok));
  assert(!JSON.stringify(ctx.D).includes(tok));
- ctx.go('mas');assert(el('s-mas').innerHTML.includes('Pagos por confirmar'));
+ ctx.go('mas');assert(el('s-mas').innerHTML.includes('Movimientos por confirmar'));
 });
 
 test('Face ID: enabling stores only the credential id, unlocking asks for user verification, and failure falls back to the password',async()=>{
@@ -515,7 +515,7 @@ test('setup wizard adapts to the person: pesos + quincena + extra income + budge
  el('wz-mname').value='Viaje a Cartagena';el('f-amount').value='3000000';el('wz-mdate').value='2027-01-10';ctx.wzNext();
  assert.equal(ctx.D.goals.length,1);assert.equal(ctx.D.goals[0].target,3000000);assert.equal(ctx.D.goals[0].currency,'COP');assert.equal(ctx.D.goals[0].deadline,'2027-01-10');
  el('wz-aname').value='Nequi';el('f-amount').value='350000';ctx.wzNext();
- assert.equal(ctx.D.assets.length,1);assert.equal(ctx.D.assets[0].type,'Liquidez');assert.equal(ctx.D.assets[0].currency,'COP');
+ {const mine=ctx.D.assets.filter(a=>!a.systemCash);assert.equal(mine.length,1);assert.equal(mine[0].type,'Liquidez');assert.equal(mine[0].currency,'COP');}
  el('wz-pin').value='12';ctx.wzNext();assert(el('sh-t').textContent.includes('Protege tu app'));          // PIN inválido: no avanza
  el('wz-pin').value='4321';ctx.wzNext();assert.equal(ctx.sGet(ctx.PIN_KEY),'4321');
  assert(el('sh-t').textContent.includes('Listo'));assert(el('sh-b').innerHTML.includes('Presupuesto')&&el('sh-b').innerHTML.includes('Meta de ahorro')&&el('sh-b').innerHTML.includes('Ingresos recurrentes'));
@@ -529,7 +529,7 @@ test('setup wizard: by-the-hour pay in pesos with tips, skipping everything work
  assert.equal(ctx.D.settings.rate,9500);assert.equal(ctx.D.settings.rateCurrency,'COP');assert.equal(ctx.D.settings.work.mode,'horas');assert.equal(ctx.D.settings.work.tips,true);
  ctx.wzSkip();ctx.wzSkip();ctx.wzSkip();ctx.wzSkip();ctx.wzBack();ctx.wzBack();assert(el('sh-t').textContent.includes('Tu presupuesto')||el('sh-t').textContent.includes('Una meta'));
  const idx=ctx._wz.i;ctx.wzSkip();assert.equal(ctx._wz.i,idx+1);
- assert.equal(ctx.D.goals.length,0);assert.equal(ctx.D.assets.length,0);assert.equal(ctx.D.recurring.length,0);
+ assert.equal(ctx.D.goals.length,0);assert.equal(ctx.D.assets.filter(a=>!a.systemCash).length,0);assert.equal(ctx.D.recurring.length,0);
 });
 test('first steps card guides new users, counts progress, hides for people with history or on demand',()=>{
  const {ctx,el}=app();
@@ -632,7 +632,7 @@ test('Apple Pay test payment goes through the same anonymous call the shortcut u
  ctx.cloudToken='f'.repeat(64);await ctx.cloudTestPayment();
  const c=calls.find(x=>x.url.includes('capture_expense'));assert(!c.o.headers.Authorization);assert.equal(c.o.headers.apikey,ctx.CLOUD_KEY);
  const body=JSON.parse(c.o.body);assert.equal(body.token,'f'.repeat(64));assert.match(body.amount,/^\$\d+\.\d\d$/);assert.equal(body.currency,'USD');
- assert.equal(ctx.inboxCount(),1);assert(ctx.inboxBanner().includes('1 pago por confirmar'));
+ assert.equal(ctx.inboxCount(),1);assert(ctx.inboxBanner().includes('1 movimiento por confirmar'));
  assert(ctx.cloudApplePayCard().includes('Enviar pago de prueba'));
  ctx.cloudRequest=async()=>({ok:true,status:200,data:false,text:''});await ctx.cloudTestPayment();           // llave inválida: el servidor responde false
 });
