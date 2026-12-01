@@ -43,8 +43,11 @@ function incomes(d){
   if(rates.COP)salary.push({id:h.id,date:h.date,source:'Salario por horas · COP',amount:Number(h.hours)*rates.COP,currency:'COP',area:'Personal',generatedSalary:true,hours:Number(h.hours)});
   if(!rates.USD&&!rates.COP)salary.push({id:h.id,date:h.date,source:'Salario por horas',amount:0,currency:'USD',area:'Personal',generatedSalary:true,hours:Number(h.hours)});
  });
- return d.income.concat(salary);
+ const bots=botsOn(d)?((d.settings.botsCache&&d.settings.botsCache.days)||[]).map(r=>({id:'bot-'+r.b+'-'+r.d,date:r.d,source:'Bots · '+(r.n||r.b),amount:Number(r.r)||0,currency:'USD',area:'Personal',incomeKind:'extra',generatedBots:true})):[];
+ return d.income.concat(salary,bots);
 }
+/* Los bots cuentan si el módulo está activo (igual que el bot de trading de antes). */
+function botsOn(d){const s=d.settings||{};if(s.botsOn!==undefined)return !!s.botsOn;return s.solanaOn!==undefined?!!s.solanaOn:(d.solana||[]).length>0;}
 function weekly(d,start,scope='Todos'){
  const end=plus(start,6), inside=o=>o.date>=start&&o.date<=end;
  const inc=incomes(d).filter(o=>inside(o)&&(scope==='Todos'||area(o)===scope));
@@ -67,6 +70,7 @@ function shift(mode,anchor,n){
 function key(s){return String(s||'').toLowerCase().replace(/['’`]/g,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();}
 function sourceName(o){
  if(o.generatedSalary)return 'Salario por horas';
+ if(o.generatedBots)return 'Bots de trading';
  if(isTip(o))return 'Propinas';
  if(area(o)==='Saava')return 'Saava';
  return o.source||'Otros';
@@ -212,6 +216,6 @@ function alerts(d,today){
  if(spent>received)out.push({title:'El mes tiene balance negativo',text:'Salidas superiores a los ingresos (incluidas horas) por '+(spent-received).toFixed(2)+' USD.',target:'movs'});
  return out;
 }
-const api={incomes,salaryRates,areas,setProjects,area,usd,iso,plus,monday,isTip,weekly,weeklyBudget,projection,alerts,colombiaOn,fixedStats,daysBetween,payDates,pendingIncome,nextPay,workMode,workTips,watchMatches,watchSpent,watchStatus,billMonthly,pendingBills,nextBill,billsPendingMonth,lastDay,range,shift,span,key};
+const api={botsOn,incomes,salaryRates,areas,setProjects,area,usd,iso,plus,monday,isTip,weekly,weeklyBudget,projection,alerts,colombiaOn,fixedStats,daysBetween,payDates,pendingIncome,nextPay,workMode,workTips,watchMatches,watchSpent,watchStatus,billMonthly,pendingBills,nextBill,billsPendingMonth,lastDay,range,shift,span,key};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Finance=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

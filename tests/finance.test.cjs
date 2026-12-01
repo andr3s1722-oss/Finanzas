@@ -763,6 +763,29 @@ test('menú Más: Saava y los bots ya no salen (los bots van arriba en Resumen),
  ctx.D.projects[0].hideMenu=false;ctx.migrarProyectos(ctx.D);assert.equal(ctx.D.projects[0].hideMenu,false);   // si lo vuelves a mostrar, se respeta
 });
 
+test('bots cuentan como inversión (capital + ganancia) y como ingreso del mes, y se actualizan al leer la nube',()=>{
+ const {ctx,el}=app();ctx.today=()=>'2026-12-02';
+ ctx.D.settings.botsOn=true;
+ const bots=[{bot:'hip4',name:'HIP-4',saldo:310,capital:250,day:'2026-12-01'},{bot:'kalshi',name:'Kalshi',saldo:170,capital:150,day:'2026-12-01'}];
+ const base=ctx.totals();
+ ctx.botsStore({bots:[...bots.map(b=>({...b,saldoDia:b.day})),{bot:'predict',name:'Predict.fun',saldo:null}]},[
+  {bot:'hip4',day:'2026-12-01',resultado:'12.5'},{bot:'kalshi',day:'2026-12-01',resultado:-4},{bot:'kalshi',day:'2026-11-30',resultado:0},{bot:'hip4',day:'2026-11-29',resultado:30},{bot:'otro',day:'2026-12-01',resultado:99}]);
+ const c=ctx.D.settings.botsCache;assert.equal(c.bots.length,2);assert.equal(c.days.length,3);
+ const t=ctx.totals();assert.equal(t.inv-base.inv,480);assert.equal(t.invC-base.invC,400);assert.equal(t.nw-base.nw,480);   // saldo al patrimonio; ganancia = 80
+ // ingreso: ganado − perdido en el mes y en la semana
+ const md=ctx.monthData('2026-12');assert.equal(Math.round(md.inc*100)/100,8.5);assert.equal(ctx.monthData('2026-11').inc,30);
+ assert(F.incomes(ctx.D).filter(i=>i.generatedBots).every(i=>i.area==='Personal'&&i.currency==='USD'));
+ // se ve en Portafolio y en Movimientos (solo lectura)
+ ctx.go('portafolio');let h=el('s-portafolio').innerHTML;assert(h.includes('Bots de trading')&&h.includes('HIP-4')&&h.includes('capital'));
+ ctx.go('movs');assert(el('s-movs').innerHTML.includes('Bots · Kalshi'));
+ // mismo dato otra vez: no guarda de nuevo; otro saldo: actualiza
+ const at=c.at;ctx.today=()=>'2026-12-03';ctx.botsStore({bots:bots.map(b=>({...b,saldoDia:b.day}))},[{bot:'hip4',day:'2026-12-01',resultado:12.5},{bot:'kalshi',day:'2026-12-01',resultado:-4},{bot:'hip4',day:'2026-11-29',resultado:30}]);assert.equal(ctx.D.settings.botsCache.at,at);
+ ctx.botsStore({bots:[{...bots[0],saldoDia:'2026-12-02',saldo:330}]},[{bot:'hip4',day:'2026-12-02',resultado:20}]);assert.equal(ctx.D.settings.botsCache.at,'2026-12-03');assert.equal(ctx.totals().inv-base.inv,330);
+ // módulo apagado: no suma nada ni guarda
+ ctx.D.settings.botsOn=false;assert.equal(ctx.totals().inv,base.inv);assert.equal(ctx.monthData('2026-12').inc,0);
+ ctx.D.settings.botsCache=undefined;ctx.botsStore({bots:bots},[]);assert.equal(ctx.D.settings.botsCache,undefined);
+});
+
 test('map: projection, framing, city lookup with aliases and no accents, online geocoding fallback',async()=>{
  const {ctx}=app();
  const [x,y]=ctx.mapXY(41.88,-87.63);assert(Math.abs(x-184.7)<0.1&&Math.abs(y-96.2)<0.1);assert.equal(ctx.mapXY(0,0).join(),'360,180');assert.equal(ctx.mapXY(90,-180).join(),'0,0');

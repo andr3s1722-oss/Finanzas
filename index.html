@@ -823,6 +823,7 @@ function totals(){
   // CDT y cajitas: capital + rendimiento neto causado, calculado al día
   inv+=sumUSD(D.fixed,function(x){return Finance.fixedStats(x,today()).value;});
   invC+=sumUSD(D.fixed,function(x){return x.principal;});
+  var bt=botsCacheTotals(); inv+=bt.value; invC+=bt.capital;
   var ass=sumUSD(D.assets,function(a){return a.value;});
   var sp=Split.totalsUSD(D,fx());
   var cob=sumUSD(D.receivables)+sp.owed, pag=sumUSD(D.payables)+sp.owe;
@@ -1099,8 +1100,32 @@ function delProyecto(id){
   toast("Proyecto eliminado");
 }
 // el seguimiento del bot es un módulo opcional: aparece si ya tienes registros o lo activas en Ajustes
+/* Los bots cuentan como una posición más del portafolio: capital = costo, saldo = valor actual. Se guarda el último saldo leído de la nube. */
+function botsCacheList(){var c=D.settings.botsCache;return botsOn()&&c&&c.bots?c.bots:[];}
+function botsCacheTotals(){var v=0,k=0;botsCacheList().forEach(function(b){v+=Number(b.saldo)||0;k+=Number(b.capital)||0;});return {value:v,capital:k};}
+function botsStore(sum,rows){
+  if(!botsOn()||!sum)return;
+  var list=sum.bots.filter(function(b){return b.saldo!==null;}).map(function(b){return {bot:b.bot,name:b.name,saldo:b.saldo,capital:b.capital,day:b.saldoDia};});
+  // lo que cada bot ganó o perdió cada día: cuenta como ingreso del mes (como un negocio)
+  var nombres={};sum.bots.forEach(function(b){nombres[b.bot]=b.name;});
+  var days=(rows||[]).filter(function(r){return nombres[r.bot]&&Number(r.resultado)!==0;}).map(function(r){return {b:r.bot,n:nombres[r.bot],d:r.day,r:Math.round(Number(r.resultado)*100)/100};})
+    .sort(function(x,y){return x.d<y.d?-1:x.d>y.d?1:0;}).slice(-1500);
+  var prev=D.settings.botsCache||{};
+  if(JSON.stringify(list)===JSON.stringify(prev.bots||[])&&JSON.stringify(days)===JSON.stringify(prev.days||[]))return;
+  D.settings.botsCache={at:today(),bots:list,days:days};save();
+}
+function botsSection(){
+  var l=botsCacheList();if(!l.length)return "";
+  var v=0,k=0;l.forEach(function(b){v+=b.saldo;k+=b.capital;});
+  return '<div class="sec">Bots de trading<button onclick="go(\'bots\')">Ver bots &rsaquo;</button></div><div class="card" style="padding:6px 14px"><div class="list">'
+   +l.map(function(b){var g=b.saldo-b.capital,p=b.capital>0?g/b.capital*100:0;
+     return '<div class="row" onclick="go(\'bots\')"><div class="ico" style="background:#7A80701f">🤖</div>'
+      +'<div class="row-m"><div class="row-t">'+esc(b.name)+'</div><div class="row-s">capital '+money(b.capital)+'</div></div>'
+      +'<div class="row-v num">'+money(b.saldo)+'<span class="sub" style="color:'+(g>=0?"var(--grn)":"var(--red)")+'">'+(g>=0?"+":"")+money(g)+(b.capital>0?" ("+p.toFixed(1)+"%)":"")+'</span></div></div>';}).join("")
+   +'</div></div><div class="note">Los bots cuentan en el portafolio y en el patrimonio: el capital es lo que depositaste y la ganancia es lo que el saldo tiene de más. Se actualizan cada vez que abres la app con la nube conectada. Último saldo leído: '+esc(D.settings.botsCache.at||"")+'.</div>';
+}
 function botsHomeCard(){return window.Bots&&botsOn()?Bots.home():"";}
-function botsOn(){return D.settings.botsOn!==undefined?!!D.settings.botsOn:solanaOn();}
+function botsOn(){return Finance.botsOn(D);}
 function solanaOn(){return D.settings.solanaOn!==undefined?!!D.settings.solanaOn:D.solana.length>0;}
 function toggleSolana(){D.settings.solanaOn=!solanaOn();save();rAjustes();toast(D.settings.solanaOn?"Bot de trading visible":"Bot de trading oculto");}
 
@@ -2049,6 +2074,7 @@ function movRows(list){
   if(!list.length) return '<div class="empty"><div class="e">📭</div><div class="t">Nada por aquí</div></div>';
   return '<div class="list">'+list.map(function(m){
     var o=m.o;
+    if(o.generatedBots) return '<button class="row" style="width:100%;text-align:left" onclick="go(\'bots\')"><div class="ico" style="background:#7A80701f">🤖</div><div class="row-m"><div class="row-t">'+esc(o.source)+'</div><div class="row-s">Ingreso de bots · '+dayLabel(o.date)+'</div></div><div class="row-v num '+(o.amount>=0?'g">+':'r">−')+fmt(Math.abs(o.amount),o.currency)+'</div></button>';
     if(o.generatedSalary) return '<button class="row" style="width:100%;text-align:left" onclick="editHora(\''+o.id+'\')"><div class="row-m"><div class="row-t">Salario por horas</div><div class="row-s">Personal · '+o.hours+' h · '+dayLabel(o.date)+'</div></div><div class="row-v num g">+'+fmt(o.amount,o.currency)+'</div></button>';
     if(m.k==="e"){
       var c=CATS[o.category]||CATS.Otros;
@@ -2163,6 +2189,8 @@ function rPort(){
   var byV=items.map(function(i,ix){
     return {n:i.name,v:toUSD(i.currentValue,i.currency),c:PAL[ix%PAL.length]};});
   D.fixed.forEach(function(x,ix){byV.push({n:x.name,v:toUSD(Finance.fixedStats(x,today()).value,x.currency),c:PAL[(items.length+ix)%PAL.length]});});
+  botsCacheList().forEach(function(b,ix){byV.push({n:b.name,v:b.saldo,c:PAL[(items.length+D.fixed.length+ix+3)%PAL.length]});});
+  if(window.Bots&&botsOn())Bots.touch();
 
   el("s-portafolio").innerHTML=
     '<div class="hero" style="background:linear-gradient(160deg,'+(pl>=0?T.heroPos:T.heroNeg)+' 0%,var(--card) 55%);'
@@ -2204,6 +2232,7 @@ function rPort(){
     :'<div class="empty"><div class="e">📈</div><div class="t">Sin posiciones</div></div>')
    +'</div>'
 
+   +botsSection()
    +(typeof fixedSection==="function"?fixedSection():"")
    +(typeof cashOverview==="function"?cashOverview():"")
    +'<div class="sec">Otros activos<button onclick="editAsset()">+ Agregar</button></div>'
@@ -2989,7 +3018,7 @@ function delRec(coll,id){
 <script>
 /* ═══════════════ BOOT ═══════════════ */
 var publicSession=null;
-var APP_VERSION="2026.12.01.16";   // súbela cada vez que publiques, para saber qué copia tiene el celular
+var APP_VERSION="2026.12.01.17";   // súbela cada vez que publiques, para saber qué copia tiene el celular
 function start(){
   window.__started=true;
   storageOK=probarStorage();

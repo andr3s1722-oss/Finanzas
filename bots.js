@@ -106,7 +106,7 @@ function load(force){
    }).catch(function(){});
   });
  }).catch(function(err){state.error=String(err&&err.message||err)==='falta la tabla'?'Falta crear la tabla de bots en Supabase.':'No se pudo leer. Revisa la conexión.';})
- .then(function(){state.loading=false;draw();if(root.document&&root.refresh&&root.screen==='resumen')root.refresh();});
+ .then(function(){state.loading=false;draw();if(state.rows&&root.botsStore)root.botsStore(summarize(state.rows,colombiaToday(),state.capitals),state.rows);if(root.document&&root.refresh&&(root.screen==='resumen'||root.screen==='portafolio'))root.refresh();});
 }
 function card(s){
  var sinDatos=!s.dias;
@@ -179,11 +179,15 @@ var STYLE='<style>.bots-card{margin-bottom:10px}.bots-card-h{display:flex;justif
  +'.bots-day.sel{outline:2px solid var(--tx)}.bots-detail{margin-top:10px}</style>';
 
 /* Tarjeta compacta para el Resumen: solo con datos ya cargados; si no hay sesión o falla, no muestra nada. Pide los datos una vez cada 5 min. */
+/* Pide los datos si faltan o están viejos (máximo una vez cada 5 min); así el saldo se mantiene al día cada vez que abres la app. */
+function touch(){
+ if(state.loading)return;
+ var viejo=state.rows&&Date.now()-state.at>5*60*1000;
+ if((!state.rows||viejo)&&Date.now()-(state.tried||0)>5*60*1000){state.tried=Date.now();setTimeout(function(){load(!!viejo);},0);}
+}
 function home(){
- if(!state.rows){
-  if(!state.loading&&Date.now()-(state.tried||0)>5*60*1000){state.tried=Date.now();setTimeout(function(){load(false);},0);}
-  return '';
- }
+ touch();
+ if(!state.rows)return '';
  var t=summarize(state.rows,colombiaToday(),state.capitals).total;
  return '<div class="sec">Bots</div><button class="card" style="display:block;width:100%;text-align:left;margin-bottom:14px" onclick="go(\'bots\')">'
   +'<div class="l" style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.06em">Bots de trading · saldo total</div>'
@@ -195,7 +199,7 @@ function home(){
 }
 
 var api={NAMES:NAMES,ORDER:ORDER,summarize:summarize,month:month,shiftMonth:shiftMonth,colombiaToday:colombiaToday,moved:moved,
- render:function(){draw();load(false);},home:home,load:load,
+ render:function(){draw();load(false);},home:home,touch:touch,load:load,
  go:function(n){state.ym=shiftMonth(state.ym||colombiaToday().slice(0,7),n);state.open=null;draw();},
  filter:function(b){state.filter=b;draw();},
  open:function(day){state.open=state.open===day?null:day;draw();},
