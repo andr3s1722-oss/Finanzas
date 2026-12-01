@@ -5,7 +5,7 @@ function storeArea(o){var a=val('f-area');if(a)o.area=a;else delete o.area;}
 function areaChips(value,action){return '<div class="chips">'+['Todos'].concat(Finance.areas).map(function(a){return '<button class="chip '+(a===value?'on':'')+'" aria-pressed="'+(a===value)+'" onclick="'+action+'(\''+a+'\')">'+a+'</button>';}).join('')+'</div>';}
 function filterArea(a){areaFilter=a;go('movs');}
 function filterWeek(a){weekFilter=a;rSemanal();}
-function planningLinks(){return '<div class="dash-actions"><button class="quick-notice-link" onclick="quickNotice()">📋 Pegar aviso</button><button onclick="go(\'semanal\')">Flujo ↗</button><button onclick="go(\'split\')">Split ↗</button>'+(Finance.colombiaOn(D)?'<button onclick="go(\'colombia\')">Plan Colombia ↗</button>':'')+'<button onclick="go(\'alertas\')">Alertas · '+Finance.alerts(D,today()).length+'</button></div>';}
+function planningLinks(){return '<div class="dash-actions"><button class="quick-notice-link" onclick="quickNotice()">📋 Pegar aviso</button><button onclick="go(\'semanal\')">Flujo ↗</button><button onclick="go(\'split\')">Split ↗</button>'+'<button onclick="go(\'alertas\')">Alertas · '+Finance.alerts(D,today()).length+'</button></div>';}
 function isCashAsset(a){return !!a&&a.type==='Liquidez'&&/^(efectivo|cash)$/i.test(String(a.name||'').trim());}
 function cashAsset(currency){return D.assets.filter(function(a){return isCashAsset(a)&&(a.currency||'USD')===currency;})[0];}
 function openCashAccount(id){var a=D.assets.filter(function(x){return x.id===id;})[0];if(!a)return;if(isCashAsset(a))adjustCash(a.currency||'USD');else editAsset(id);}
@@ -23,7 +23,7 @@ function areaOverview(){
   return '<button class="card area-card" onclick="filterArea(\''+a+'\')"><span class="area-name">'+a+' ↗</span><strong class="num '+(inc-exp<0?'r':'g')+'">'+money(inc-exp)+'</strong><small>Entró '+money(inc)+' · salió '+money(exp)+'</small></button>';
  }).join('')+'</div><div class="note" style="margin-top:10px">Balance del mes en USD. Personal incluye horas × tarifa, propinas y otros ingresos. Las posiciones de inversión y el carro se valoran en Patrimonio. Toca un área para ver sus movimientos de todas las fechas.</div>';
 }
-function alertCards(){var items=Finance.alerts(D,today());return items.length?items.map(function(a){return '<button class="card finance-alert" onclick="go(\''+a.target+'\')"><strong>'+esc(a.title)+' ↗</strong><span>'+esc(a.text)+'</span></button>';}).join(''):'<div class="card"><strong>Sin alertas con los datos registrados</strong><p class="note">Se revisan presupuesto personal, cupo, fechas de pago, flujo del mes y plan Colombia.</p></div>';}
+function alertCards(){var items=Finance.alerts(D,today());return items.length?items.map(function(a){return '<button class="card finance-alert" onclick="go(\''+a.target+'\')"><strong>'+esc(a.title)+' ↗</strong><span>'+esc(a.text)+'</span></button>';}).join(''):'<div class="card"><strong>Sin alertas con los datos registrados</strong><p class="note">Se revisan presupuesto personal, cupo, fechas de pago y flujo del mes.</p></div>';}
 function rCash(){
  var cuentas=D.assets.filter(function(a){return a.type==='Liquidez';});
  var total=sumUSD(cuentas,function(a){return a.value;});

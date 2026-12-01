@@ -106,7 +106,7 @@ function load(force){
    }).catch(function(){});
   });
  }).catch(function(err){state.error=String(err&&err.message||err)==='falta la tabla'?'Falta crear la tabla de bots en Supabase.':'No se pudo leer. Revisa la conexión.';})
- .then(function(){state.loading=false;draw();});
+ .then(function(){state.loading=false;draw();if(root.document&&root.refresh&&root.screen==='resumen')root.refresh();});
 }
 function card(s){
  var sinDatos=!s.dias;
@@ -178,8 +178,24 @@ var STYLE='<style>.bots-card{margin-bottom:10px}.bots-card-h{display:flex;justif
  +'.bots-day.neg{background:color-mix(in srgb,var(--red) 16%,var(--card))}.bots-day.neg .p{color:var(--red)}'
  +'.bots-day.sel{outline:2px solid var(--tx)}.bots-detail{margin-top:10px}</style>';
 
+/* Tarjeta compacta para el Resumen: solo con datos ya cargados; si no hay sesión o falla, no muestra nada. Pide los datos una vez cada 5 min. */
+function home(){
+ if(!state.rows){
+  if(!state.loading&&Date.now()-(state.tried||0)>5*60*1000){state.tried=Date.now();setTimeout(function(){load(false);},0);}
+  return '';
+ }
+ var t=summarize(state.rows,colombiaToday(),state.capitals).total;
+ return '<div class="sec">Bots</div><button class="card" style="display:block;width:100%;text-align:left;margin-bottom:14px" onclick="go(\'bots\')">'
+  +'<div class="l" style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.06em">Bots de trading · saldo total</div>'
+  +'<div class="num" style="font-size:26px;font-weight:700;margin:2px 0 8px">'+usd(t.saldo)+'</div>'
+  +'<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px">'
+  +'<div><span class="m">Ganado</span> <b class="num '+cls(t.ganado)+'">'+usd(t.ganado,true)+'</b></div>'
+  +'<div><span class="m">Hoy</span> <b class="num '+cls(t.hoy)+'">'+usd(t.hoy,true)+'</b></div>'
+  +'<div><span class="m">Mes</span> <b class="num '+cls(t.mes)+'">'+usd(t.mes,true)+'</b></div></div></button>';
+}
+
 var api={NAMES:NAMES,ORDER:ORDER,summarize:summarize,month:month,shiftMonth:shiftMonth,colombiaToday:colombiaToday,moved:moved,
- render:function(){draw();load(false);},load:load,
+ render:function(){draw();load(false);},home:home,load:load,
  go:function(n){state.ym=shiftMonth(state.ym||colombiaToday().slice(0,7),n);state.open=null;draw();},
  filter:function(b){state.filter=b;draw();},
  open:function(day){state.open=state.open===day?null:day;draw();},

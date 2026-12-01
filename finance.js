@@ -210,7 +210,6 @@ function alerts(d,today){
  d.payables.forEach(p=>{const due=p.dueDate||p.vence;if(/^\d{4}-\d{2}-\d{2}$/.test(due||'')&&due<=plus(today,7))out.push({title:due<today?'Pago vencido':'Pago próximo',text:(p.debtor||'Deuda')+' · '+due+' · '+usd(d,p).toFixed(2)+' USD.',target:'pagar'});});
  const month=today.slice(0,7), received=incomes(d).filter(o=>o.date.slice(0,7)===month).reduce((s,o)=>s+usd(d,o),0), spent=d.expenses.filter(o=>o.date.slice(0,7)===month).reduce((s,o)=>s+usd(d,o),0);
  if(spent>received)out.push({title:'El mes tiene balance negativo',text:'Salidas superiores a los ingresos (incluidas horas) por '+(spent-received).toFixed(2)+' USD.',target:'movs'});
- if(colombiaOn(d)&&d.settings.colombia){let p=projection(d);if(p.net<0||p.initial<0)out.push({title:'Revisa tu plan Colombia',text:p.initial<0?'El efectivo inicial no cubre las reservas y la mudanza.':'El escenario pierde '+(-p.net).toFixed(2)+' USD al mes.',target:'colombia'});}
  return out;
 }
 const api={incomes,salaryRates,areas,setProjects,area,usd,iso,plus,monday,isTip,weekly,weeklyBudget,projection,alerts,colombiaOn,fixedStats,daysBetween,payDates,pendingIncome,nextPay,workMode,workTips,watchMatches,watchSpent,watchStatus,billMonthly,pendingBills,nextBill,billsPendingMonth,lastDay,range,shift,span,key};

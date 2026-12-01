@@ -1067,7 +1067,8 @@ function sheetProyecto(id){
   sheet(p?"Editar proyecto":"Nuevo proyecto o negocio",
     '<div class="note" style="padding-top:0">Un proyecto lleva sus ingresos y gastos <b>aparte</b> de tus gastos personales, con su propio balance. Sirve para un negocio, un emprendimiento, un side hustle o un viaje grande.</div>'
     +fText("f-pjname","Nombre",p?p.name:"","Mi tienda, Freelance, Boda…")
-    +fText("f-pjemoji","Emoji",p?p.emoji:"💼"),
+    +fText("f-pjemoji","Emoji",p?p.emoji:"💼")
+    +'<div class="sp-who" style="margin-bottom:6px"><button class="chip'+(p&&p.hideMenu?'':' on')+'" id="pj-menu" onclick="this.classList.toggle(\'on\')">Mostrar en el menú Más</button></div>',
     (p?'<button class="btn dg" onclick="delProyecto(\''+id+'\')">Eliminar</button>':"")
     +'<button class="btn" onclick="saveProyecto('+(id?"'"+id+"'":"null")+')">Guardar</button>');
 }
@@ -1085,7 +1086,7 @@ function saveProyecto(id){
     if(D.settings.budgets&&D.settings.budgets[old]!=null){D.settings.budgets[n]=D.settings.budgets[old];delete D.settings.budgets[old];}
   }
   if(!p){ p={id:uid()}; D.projects.push(p); }
-  p.name=n; p.emoji=em;
+  p.name=n; p.emoji=em; var mm=el("pj-menu"); if(mm&&typeof mm.className==="string") p.hideMenu=!/(^|\s)on(\s|$)/.test(mm.className);
   Finance.setProjects(D.projects); syncCats();
   save(); closeSheet(); if(screen==="proyecto") TITLES.proyecto=n; refresh(); toast("Proyecto guardado ✓");
 }
@@ -1098,6 +1099,8 @@ function delProyecto(id){
   toast("Proyecto eliminado");
 }
 // el seguimiento del bot es un módulo opcional: aparece si ya tienes registros o lo activas en Ajustes
+function botsHomeCard(){return window.Bots&&botsOn()?Bots.home():"";}
+function botsOn(){return D.settings.botsOn!==undefined?!!D.settings.botsOn:solanaOn();}
 function solanaOn(){return D.settings.solanaOn!==undefined?!!D.settings.solanaOn:D.solana.length>0;}
 function toggleSolana(){D.settings.solanaOn=!solanaOn();save();rAjustes();toast(D.settings.solanaOn?"Bot de trading visible":"Bot de trading oculto");}
 
@@ -1480,6 +1483,8 @@ function guardarTarifa(){
 /* ═══════════════ PROYECTOS ═══════════════ */
 // Saava y USPORTS eran parte de la app; ahora son proyectos de quien los usa. Los datos viejos los crean solos.
 function migrarProyectos(d){
+  // Saava ya no va en el menú Más (sus datos siguen ahí): se oculta una sola vez, y se puede volver a mostrar al editar el proyecto
+  d.projects.forEach(function(p){ if(p.name==="Saava"&&p.hideMenu===undefined) p.hideMenu=true; });
   var emojis={Saava:"💼",USPORTS:"🏟️"};
   Object.keys(emojis).forEach(function(n){
     if(d.projects.some(function(p){return p.name===n;})) return;
@@ -1945,13 +1950,14 @@ function rResumen(){
    +(typeof inboxBanner==="function"?inboxBanner():"")
    +(typeof ingresosCard==="function"?ingresosCard():"")
    +spendingOverview(items,md.exp)
+   +(typeof botsHomeCard==="function"?botsHomeCard():"")
    +(typeof viajesCard==="function"?viajesCard():"")
    +(typeof fijosCard==="function"?fijosCard():"")
    +(typeof setupCard==="function"?setupCard():"")
    +flowSnapshot()
    +nwCard()
    +cashOverview()+areaOverview()+
-   '<div class="sec">Atención hoy</div>'+alertCards()+
+   (Finance.alerts(D,today()).length?'<div class="sec">Atención hoy</div>'+alertCards():'')+
    '<div class="sec" style="margin-top:24px">Presupuesto'
    +'<button onclick="go(\'semanal\')">Ver semanas &rsaquo;</button></div>'
    +weekBox()
@@ -2199,6 +2205,7 @@ function rPort(){
    +'</div>'
 
    +(typeof fixedSection==="function"?fixedSection():"")
+   +(typeof cashOverview==="function"?cashOverview():"")
    +'<div class="sec">Otros activos<button onclick="editAsset()">+ Agregar</button></div>'
    +'<div class="card" style="padding:6px 14px">'
    +(D.assets.filter(function(a){return a.type!=="Liquidez";}).length?'<div class="list">'+D.assets.filter(function(a){return a.type!=="Liquidez";}).map(function(a){
@@ -2236,9 +2243,7 @@ function rMas(){
     +mi("🤝",T.grn,"Por cobrar",money(tot.cob),"go('cobrar')")
     +mi("📄",T.red,"Por pagar",money(tot.pag),"go('pagar')")
     +(workHoras()?mi("⏱",T.org,"Horas de trabajo",h+"h","go('trabajo')"):"")
-    +D.projects.map(function(p){var v=saldoNegocio(p.name,monthOf(today()));return mi(p.emoji||"💼",proyectoColor(p),esc(p.name),(v>=0?"+":"")+money(v),"verProyecto('"+p.id+"')");}).join("")
-    +(solanaOn()?mi("🪙",T.cyn,"Bot de trading",(function(){var u=solanaUltimo();return u?money(toUSD(u.balance,u.currency)):"—";})(),"go('solana')"):"")
-    +(solanaOn()?mi("🤖",T.grn,"Bots · HIP-4, Predict, Poly, Kalshi",(window.Bots?Bots.short():""),"go('bots')"):"")
+    +D.projects.filter(function(p){return !p.hideMenu;}).map(function(p){var v=saldoNegocio(p.name,monthOf(today()));return mi(p.emoji||"💼",proyectoColor(p),esc(p.name),(v>=0?"+":"")+money(v),"verProyecto('"+p.id+"')");}).join("")
     +mi("➕",T.lima,"Agregar proyecto o negocio","","sheetProyecto()")
     +mi("📈",T.blu,"Precios",D.prices.length+"","go('precios')")
     +'</div><div class="sec">Control</div><div class="menu">'
@@ -2984,7 +2989,7 @@ function delRec(coll,id){
 <script>
 /* ═══════════════ BOOT ═══════════════ */
 var publicSession=null;
-var APP_VERSION="2026.12.01.15";   // súbela cada vez que publiques, para saber qué copia tiene el celular
+var APP_VERSION="2026.12.01.16";   // súbela cada vez que publiques, para saber qué copia tiene el celular
 function start(){
   window.__started=true;
   storageOK=probarStorage();

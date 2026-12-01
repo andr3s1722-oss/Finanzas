@@ -339,9 +339,9 @@ test('Plan Colombia is optional: on for existing plans, off for new users, toggl
  const {ctx,el}=app();
  assert.equal(F.colombiaOn({settings:{}}),false);assert.equal(F.colombiaOn({settings:{colombia:{}}}),true);assert.equal(F.colombiaOn({settings:{colombia:{},colombiaOn:false}}),false);assert.equal(F.colombiaOn({settings:{colombiaOn:true}}),true);
  ctx.D.settings.colombia={start:'2026-12',livingCosts:900};
- assert(ctx.planningLinks().includes('Plan Colombia'));
- ctx.toggleColombia();assert.equal(ctx.D.settings.colombiaOn,false);assert(!ctx.planningLinks().includes('Plan Colombia'));
+ assert(!ctx.planningLinks().includes('Plan Colombia'));   // ya no hay acceso ni aviso en el resumen
  assert(!F.alerts(ctx.D,'2026-10-13').some(a=>a.target==='colombia'));
+ ctx.toggleColombia();assert.equal(ctx.D.settings.colombiaOn,false);
  ctx.go('ajustes');assert(el('s-ajustes').innerHTML.includes('Plan Colombia'));assert(el('s-ajustes').innerHTML.includes('versión'));
 });
 
@@ -485,7 +485,7 @@ test('projects: legacy Saava/USPORTS migrate to projects, new users have none, a
 test('bot module is optional and the add-income form only offers real projects',()=>{
  const {ctx,el}=app();
  assert.equal(ctx.solanaOn(),false);ctx.D.solana.push({id:'s',date:'2026-09-01',balance:100,currency:'USD'});assert.equal(ctx.solanaOn(),true);ctx.toggleSolana();assert.equal(ctx.solanaOn(),false);
- ctx.go('mas');assert(!el('s-mas').innerHTML.includes('Bot de trading'));ctx.toggleSolana();ctx.go('mas');assert(el('s-mas').innerHTML.includes('Bot de trading'));
+ ctx.go('mas');assert(!el('s-mas').innerHTML.includes('Bots'));ctx.toggleSolana();ctx.go('mas');assert(!el('s-mas').innerHTML.includes('Bot de trading'));assert(!el('s-mas').innerHTML.includes('Bots · HIP-4'));   // los bots viven arriba en Resumen
  assert.equal(ctx.ventureToggle(''),'');
 });
 
@@ -743,6 +743,24 @@ test('bot de trading estilo Phantom: cambio y % por rango, base antes del rango,
  ctx.D.solana=[{id:'a',date:'2026-11-01',balance:100,currency:'USD'},{id:'d',date:'2026-11-20',balance:80,currency:'USD'}];
  ctx.go('solana');const h=el('s-solana').innerHTML;assert(h.includes('bot-pill r')&&h.includes('−20.00%')&&h.includes('bot-ranges'));
  ctx.setBotRango('M');assert(el('s-solana').innerHTML.includes('class="on" onclick="setBotRango(\'M\')"'));
+});
+
+test('Portafolio muestra las mismas cuentas bancarias y efectivo que el resumen',()=>{
+ const {ctx,el}=app();
+ ctx.D.assets=[{id:'nu',name:'Nu · Cuenta bancaria',type:'Liquidez',value:1500000,currency:'COP'},{id:'boa',name:'Bank of America · Cuenta bancaria',type:'Liquidez',value:820.5,currency:'USD'},{id:'car',name:'Carro',type:'Vehículo',value:6000,currency:'USD'}];
+ ctx.go('portafolio');const h=el('s-portafolio').innerHTML;
+ assert(h.includes('Cuentas bancarias')&&h.includes('Bank of America')&&h.includes('Nu'));
+ ctx.go('resumen');const r=el('s-resumen').innerHTML;assert(r.includes('Bank of America')&&r.includes('Nu'));
+});
+
+test('menú Más: Saava y los bots ya no salen (los bots van arriba en Resumen), el resto de proyectos sí',()=>{
+ const {ctx,el}=app();
+ ctx.D.projects=[{id:'s',name:'Saava',emoji:'💼'},{id:'t',name:'Trusty Handyman',emoji:'🛠️'}];F.setProjects(ctx.D.projects);ctx.syncCats();
+ ctx.D.settings.solanaOn=true;ctx.migrarProyectos(ctx.D);
+ assert.equal(ctx.D.projects[0].hideMenu,true);assert.equal(ctx.D.projects[1].hideMenu,undefined);
+ ctx.go('mas');const h=el('s-mas').innerHTML;
+ assert(!h.includes('Saava')&&!h.includes('Bot de trading')&&!h.includes('Kalshi')&&h.includes('Trusty Handyman'));
+ ctx.D.projects[0].hideMenu=false;ctx.migrarProyectos(ctx.D);assert.equal(ctx.D.projects[0].hideMenu,false);   // si lo vuelves a mostrar, se respeta
 });
 
 test('map: projection, framing, city lookup with aliases and no accents, online geocoding fallback',async()=>{
