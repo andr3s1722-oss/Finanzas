@@ -1125,6 +1125,7 @@ function botsSection(){
    +'</div></div><div class="note">Los bots cuentan en el portafolio y en el patrimonio: el capital es lo que depositaste y la ganancia es lo que el saldo tiene de más. Se actualizan cada vez que abres la app con la nube conectada. Último saldo leído: '+esc(D.settings.botsCache.at||"")+'.</div>';
 }
 function botsHomeCard(){return window.Bots&&botsOn()?Bots.home():"";}
+function botsManual(){return D.settings.botsManual||{};}
 function botsOn(){return Finance.botsOn(D);}
 function solanaOn(){return D.settings.solanaOn!==undefined?!!D.settings.solanaOn:D.solana.length>0;}
 function toggleSolana(){D.settings.solanaOn=!solanaOn();save();rAjustes();toast(D.settings.solanaOn?"Bot de trading visible":"Bot de trading oculto");}
@@ -3018,7 +3019,7 @@ function delRec(coll,id){
 <script>
 /* ═══════════════ BOOT ═══════════════ */
 var publicSession=null;
-var APP_VERSION="2026.12.01.17";   // súbela cada vez que publiques, para saber qué copia tiene el celular
+var APP_VERSION="2026.12.01.18";   // súbela cada vez que publiques, para saber qué copia tiene el celular
 function start(){
   window.__started=true;
   storageOK=probarStorage();

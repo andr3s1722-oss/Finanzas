@@ -68,3 +68,20 @@ test('empty data does not break',()=>{
  assert.equal(s.total.rendimiento,null);
  assert.equal(B.month([],'2026-12').total,0);
 });
+
+test('stale balance: gain is balance − deposit (no double counting) and a manual balance of today fixes it',()=>{
+ const kr=[{bot:'kalshi',day:'2026-11-17',saldo_inicio:null,saldo_fin:50,resultado:0.14,compras:10,ganadas:9,perdidas:1},
+  {bot:'kalshi',day:'2026-11-25',saldo_inicio:null,saldo_fin:null,resultado:-30,compras:50,ganadas:48,perdidas:2},
+  {bot:'kalshi',day:'2026-12-01',saldo_inicio:null,saldo_fin:null,resultado:-21.46,compras:42,ganadas:39,perdidas:3}];
+ let k=B.summarize(kr,'2026-12-02',{kalshi:150}).bots[3];
+ assert.deepEqual([k.saldo,k.capital,k.ganado,k.viejo],[50,150,-100,true]);                  // saldo del 17/11: se avisa que es viejo
+ k=B.summarize(kr,'2026-12-02',{kalshi:150},{kalshi:{saldo:96,day:'2026-12-02'}}).bots[3];
+ assert.deepEqual([k.saldo,k.capital,k.ganado,k.viejo,k.manual],[96,150,-54,false,true]);
+ assert.equal(k.total,-51.32);assert.equal(k.bonos,-2.68);assert.equal(Math.round(k.rendimiento),-36);
+ // una lectura del bot más nueva que el saldo manual gana
+ const fresh=kr.concat([{bot:'kalshi',day:'2026-12-02',saldo_inicio:96,saldo_fin:101,resultado:5,compras:1,ganadas:1,perdidas:0}]);
+ k=B.summarize(fresh,'2026-12-02',{kalshi:150},{kalshi:{saldo:96,day:'2026-12-01'}}).bots[3];
+ assert.deepEqual([k.saldo,k.manual,k.ganado],[101,undefined,-49]);
+ const s=B.summarize(kr,'2026-12-02',{kalshi:150},{kalshi:{saldo:96,day:'2026-12-02'}});
+ assert.equal(s.total.saldo,96);assert.equal(s.total.capital,150);assert.equal(s.total.ganado,-54);
+});

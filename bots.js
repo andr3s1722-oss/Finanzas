@@ -8,6 +8,7 @@ var ORDER=['hip4','predict','polymarket','kalshi'];
 var MONTHS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 var URL='https://qtmjogfivvwivenoiczx.supabase.co',KEY='sb_publishable_sFR-ur1OZZxIkwFjuMXsJQ_ncA77AAC';
 
+function manual(){return typeof root.botsManual==='function'?root.botsManual():{};}
 function num(x){var n=Number(x);return isFinite(n)?n:0;}
 function has(x){return x!==null&&x!==undefined&&x!==''&&isFinite(Number(x));}
 function r2(x){return Math.round(x*100)/100;}
@@ -22,8 +23,8 @@ function moved(r){return has(r.saldo_inicio)&&has(r.saldo_fin)?r2(num(r.saldo_fi
 /* Por bot: saldo actual, capital puesto, resultado total, del mes, de la semana y de hoy.
    capitals = {bot: depositado} (tabla bot_capital). Con depósito conocido, el capital es ese y lo que sobra del saldo
    (saldo − depositado − resultado de las compras) son bonos u otros ingresos. Sin él, capital = saldo − resultado. */
-function summarize(rows,today,capitals){
- capitals=capitals||{};
+function summarize(rows,today,capitals,manual){
+ capitals=capitals||{};manual=manual||{};
  today=today||colombiaToday();
  var month=today.slice(0,7),week=monday(today),out={};
  ORDER.forEach(function(b){out[b]={bot:b,name:NAMES[b],saldo:null,saldoDia:null,capital:null,bonos:0,ganado:0,total:0,mes:0,semana:0,hoy:0,compras:0,ganadas:0,perdidas:0,dias:0,desde:null,ultimo:null};});
@@ -42,14 +43,18 @@ function summarize(rows,today,capitals){
  ORDER.forEach(function(b){
   var s=out[b];
   ['total','mes','semana','hoy'].forEach(function(k){s[k]=r2(s[k]);tot[k]+=s[k];});
+  /* Saldo puesto a mano: vale mientras no llegue una lectura del bot de ese día o posterior. */
+  var mn=manual[b];
+  if(mn&&has(mn.saldo)&&mn.day&&(!s.saldoDia||mn.day>=s.saldoDia)){s.saldo=num(mn.saldo);s.saldoDia=mn.day;s.manual=true;}
+  s.viejo=!s.manual&&!!s.saldoDia&&addDays(s.saldoDia,2)<today;
   /* Capital = saldo de hoy menos lo ganado hasta ese día (lo que queda es lo que se depositó y no se retiró). */
   if(s.saldo!==null){
    var ganadoHastaSaldo=r2((rows||[]).filter(function(r){return r.bot===b&&r.day<=s.saldoDia;}).reduce(function(a,r){return a+num(r.resultado);},0));
-   if(has(capitals[b])){s.capital=r2(num(capitals[b]));s.bonos=r2(s.saldo-s.capital-ganadoHastaSaldo);}
+   if(has(capitals[b])){s.capital=r2(num(capitals[b]));s.ganado=r2(s.saldo-s.capital);s.bonos=r2(s.ganado-s.total);}   /* con depósito conocido: lo ganado es saldo − depositado */
    else s.capital=r2(s.saldo-ganadoHastaSaldo);
    tot.saldo+=s.saldo;tot.capital+=s.capital;tot.bonos+=s.bonos;tot.conSaldo++;
   }
-  s.ganado=r2(s.total+s.bonos);                       /* lo ganado de verdad: compras + bonos */
+  if(!(s.saldo!==null&&has(capitals[b])))s.ganado=r2(s.total+s.bonos);   /* sin depósito: lo ganado son las compras */
   s.rendimiento=s.capital>0?s.ganado/s.capital*100:null;
   tot.ganado+=s.ganado;
   tot.compras+=s.compras;tot.ganadas+=s.ganadas;tot.perdidas+=s.perdidas;
@@ -106,7 +111,7 @@ function load(force){
    }).catch(function(){});
   });
  }).catch(function(err){state.error=String(err&&err.message||err)==='falta la tabla'?'Falta crear la tabla de bots en Supabase.':'No se pudo leer. Revisa la conexión.';})
- .then(function(){state.loading=false;draw();if(state.rows&&root.botsStore)root.botsStore(summarize(state.rows,colombiaToday(),state.capitals),state.rows);if(root.document&&root.refresh&&(root.screen==='resumen'||root.screen==='portafolio'))root.refresh();});
+ .then(function(){state.loading=false;draw();if(state.rows&&root.botsStore)root.botsStore(summarize(state.rows,colombiaToday(),state.capitals,manual()),state.rows);if(root.document&&root.refresh&&(root.screen==='resumen'||root.screen==='portafolio'))root.refresh();});
 }
 function card(s){
  var sinDatos=!s.dias;
@@ -118,7 +123,9 @@ function card(s){
   +'<div><div class="l">Ganado / perdido</div><div class="v num '+cls(s.ganado)+'">'+usd(s.ganado,true)+(s.rendimiento!=null?' <small>('+(s.rendimiento>=0?'+':'')+s.rendimiento.toFixed(1)+'%)</small>':'')+'</div>'
   +(Math.abs(s.bonos)>=0.5?'<div class="m" style="font-size:11.5px">compras '+usd(s.total,true)+' · bonos '+usd(s.bonos,true)+'</div>':'')+'</div>'
   +'<div><div class="l">Este mes</div><div class="v num '+cls(s.mes)+'">'+usd(s.mes,true)+'</div></div>'
-  +'</div><div class="bots-foot m">'+s.compras+' compras · '+s.ganadas+' ganadas · '+s.perdidas+' perdidas'+(s.desde?' · desde '+e(s.desde):'')+'</div></div>';
+  +'</div>'+(s.viejo?'<div style="font-size:12px;color:var(--red);margin-top:8px">El saldo es del '+e(s.saldoDia.slice(8,10)+'/'+s.saldoDia.slice(5,7))+': el bot no ha mandado uno más nuevo. Pon el de hoy para que el patrimonio y lo ganado cuadren.</div>':'')
+  +(s.dias?'<div class="dash-actions" style="margin:10px 0 0"><button onclick="Bots.saldo(\''+s.bot+'\')">'+(s.manual?'Saldo puesto por ti · cambiar':'Poner saldo de hoy')+'</button></div>':'')
+  +'<div class="bots-foot m">'+s.compras+' compras · '+s.ganadas+' ganadas · '+s.perdidas+' perdidas'+(s.desde?' · desde '+e(s.desde):'')+'</div></div>';
 }
 function calendar(){
  var bots=state.filter==='all'?ORDER:[state.filter],m=month(state.rows||[],state.ym,bots);
@@ -151,7 +158,7 @@ function draw(){
  var today=colombiaToday();if(!state.ym)state.ym=today.slice(0,7);
  if(!state.rows){box.innerHTML=STYLE+'<div class="card"><p class="m">'+e(state.loading?'Cargando tus bots…':(state.error||'Sin datos todavía.'))+'</p>'
    +(state.loading?'':'<button class="btn" onclick="Bots.load(true)">Reintentar</button>')+'</div>';return;}
- var sum=summarize(state.rows,today,state.capitals),t=sum.total;
+ var sum=summarize(state.rows,today,state.capitals,manual()),t=sum.total;
  box.innerHTML=STYLE
   +'<div class="hero"><div class="hero-l">Bots de trading · saldo total</div><div class="hero-v num">'+usd(t.saldo)+'</div>'
   +'<div class="hero-s">Capital puesto '+usd(t.capital)+' · ganado <span class="'+cls(t.ganado)+'">'+usd(t.ganado,true)+'</span>'+(t.rendimiento!=null?' ('+(t.rendimiento>=0?'+':'')+t.rendimiento.toFixed(1)+'%)':'')+'</div>'
@@ -188,7 +195,7 @@ function touch(){
 function home(){
  touch();
  if(!state.rows)return '';
- var t=summarize(state.rows,colombiaToday(),state.capitals).total;
+ var t=summarize(state.rows,colombiaToday(),state.capitals,manual()).total;
  return '<div class="sec">Bots</div><button class="card" style="display:block;width:100%;text-align:left;margin-bottom:14px" onclick="go(\'bots\')">'
   +'<div class="l" style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.06em">Bots de trading · saldo total</div>'
   +'<div class="num" style="font-size:26px;font-weight:700;margin:2px 0 8px">'+usd(t.saldo)+'</div>'
@@ -198,12 +205,32 @@ function home(){
   +'<div><span class="m">Mes</span> <b class="num '+cls(t.mes)+'">'+usd(t.mes,true)+'</b></div></div></button>';
 }
 
+function after(){
+ root.save();root.closeSheet();
+ if(state.rows&&root.botsStore)root.botsStore(summarize(state.rows,colombiaToday(),state.capitals,manual()),state.rows);
+ draw();if(root.refresh&&root.screen!=='bots')root.refresh();
+}
 var api={NAMES:NAMES,ORDER:ORDER,summarize:summarize,month:month,shiftMonth:shiftMonth,colombiaToday:colombiaToday,moved:moved,
+ saldo:function(bot){
+  var cur=(manual()[bot]||{}).saldo;
+  root.sheet('Saldo de hoy · '+NAMES[bot],
+   '<div class="amt"><span class="cur">$</span><input id="f-bsaldo" inputmode="decimal" placeholder="0" value="'+(has(cur)?cur:'')+'" oninput="fitAmt(this)"></div>'
+   +'<div class="note">Escribe cuánto tiene el bot hoy, en dólares. Se usa hasta que el bot mande un saldo más nuevo.</div>',
+   (has(cur)?'<button class="btn dg" onclick="Bots.quitarSaldo(\''+bot+'\')">Quitar</button>':'')+'<button class="btn" onclick="Bots.guardarSaldo(\''+bot+'\')">Guardar</button>');
+  var i=root.document.getElementById('f-bsaldo');if(i&&root.fitAmt)root.fitAmt(i);
+ },
+ guardarSaldo:function(bot){
+  var v=root.parseMonto(root.document.getElementById('f-bsaldo').value);
+  if(isNaN(v)||v<0)return root.toast('Saldo inválido');
+  var m=root.D.settings.botsManual=root.D.settings.botsManual||{};m[bot]={saldo:r2(v),day:colombiaToday()};
+  after();
+ },
+ quitarSaldo:function(bot){if(root.D.settings.botsManual)delete root.D.settings.botsManual[bot];after();},
  render:function(){draw();load(false);},home:home,touch:touch,load:load,
  go:function(n){state.ym=shiftMonth(state.ym||colombiaToday().slice(0,7),n);state.open=null;draw();},
  filter:function(b){state.filter=b;draw();},
  open:function(day){state.open=state.open===day?null:day;draw();},
  /* Para el menú "Más": total ganado o "—" si todavía no hay datos cargados. */
- short:function(){if(!state.rows)return '';var t=summarize(state.rows,null,state.capitals).total;return usd(t.ganado,true);}};
+ short:function(){if(!state.rows)return '';var t=summarize(state.rows,null,state.capitals,manual()).total;return usd(t.ganado,true);}};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.Bots=api;
 })(typeof window!=='undefined'?window:this);
