@@ -85,3 +85,18 @@ test('stale balance: gain is balance − deposit (no double counting) and a manu
  const s=B.summarize(kr,'2026-12-02',{kalshi:150},{kalshi:{saldo:96,day:'2026-12-02'}});
  assert.equal(s.total.saldo,96);assert.equal(s.total.capital,150);assert.equal(s.total.ganado,-54);
 });
+
+test('new bot with known deposit: the month follows the balance, not the reported results',()=>{
+ const r=[
+  {bot:'predict',day:'2026-11-30',saldo_inicio:null,saldo_fin:50,resultado:0,compras:0,ganadas:0,perdidas:0},
+  {bot:'predict',day:'2026-12-02',saldo_inicio:140,saldo_fin:132.42,resultado:-33.22,compras:23,ganadas:21,perdidas:2},
+  {bot:'predict',day:'2026-12-03',saldo_inicio:132.42,saldo_fin:146.36,resultado:0,compras:0,ganadas:0,perdidas:0},
+  {bot:'kalshi',day:'2026-11-18',saldo_inicio:null,saldo_fin:90,resultado:-10,compras:2,ganadas:0,perdidas:2},
+  {bot:'kalshi',day:'2026-11-19',saldo_inicio:90,saldo_fin:80,resultado:-10,compras:2,ganadas:0,perdidas:2},
+  {bot:'kalshi',day:'2026-12-01',saldo_inicio:80,saldo_fin:60,resultado:-20,compras:2,ganadas:0,perdidas:2}];
+ const s=B.summarize(r,'2026-12-03',{predict:146.5,kalshi:150}),p=s.bots[1],k=s.bots[3];
+ assert.deepEqual([p.ganado,p.total,p.mes,p.ajusteMes],[-0.14,-33.22,-0.14,33.08]);   // casi en balance, no −33
+ assert.deepEqual([k.ganado,k.mes,k.ajusteMes],[-90,-20,undefined]);                  // bot con historia: queda lo reportado
+ assert.equal(s.total.mes,r2(-0.14-20));
+});
+function r2(x){return Math.round(x*100)/100;}

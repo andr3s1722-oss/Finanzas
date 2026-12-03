@@ -43,7 +43,7 @@ function incomes(d){
   if(rates.COP)salary.push({id:h.id,date:h.date,source:'Salario por horas · COP',amount:Number(h.hours)*rates.COP,currency:'COP',area:'Personal',generatedSalary:true,hours:Number(h.hours)});
   if(!rates.USD&&!rates.COP)salary.push({id:h.id,date:h.date,source:'Salario por horas',amount:0,currency:'USD',area:'Personal',generatedSalary:true,hours:Number(h.hours)});
  });
- const bots=botsOn(d)?((d.settings.botsCache&&d.settings.botsCache.days)||[]).map(r=>({id:'bot-'+r.b+'-'+r.d,date:r.d,source:'Bots · '+(r.n||r.b),amount:Number(r.r)||0,currency:'USD',area:'Personal',incomeKind:'extra',generatedBots:true})):[];
+ const bots=botsOn(d)?((d.settings.botsCache&&d.settings.botsCache.days)||[]).map(r=>({id:'bot-'+r.b+'-'+r.d+(r.x?'-aj':''),date:r.d,source:'Bots · '+(r.n||r.b),amount:Number(r.r)||0,currency:'USD',area:'Personal',incomeKind:'extra',generatedBots:true})):[];
  return d.income.concat(salary,bots);
 }
 /* Los bots cuentan si el módulo está activo (igual que el bot de trading de antes). */

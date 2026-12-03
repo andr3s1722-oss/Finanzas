@@ -1110,6 +1110,8 @@ function botsStore(sum,rows){
   var nombres={};sum.bots.forEach(function(b){nombres[b.bot]=b.name;});
   var days=(rows||[]).filter(function(r){return nombres[r.bot]&&Number(r.resultado)!==0;}).map(function(r){return {b:r.bot,n:nombres[r.bot],d:r.day,r:Math.round(Number(r.resultado)*100)/100};})
     .sort(function(x,y){return x.d<y.d?-1:x.d>y.d?1:0;}).slice(-1500);
+  // el ajuste del saldo (ver Bots.summarize) cuenta como un día más de este mes
+  sum.bots.forEach(function(b){if(b.ajusteMes){var m=today().slice(0,7);days.push({b:b.bot,n:b.name,d:(b.saldoDia&&b.saldoDia.slice(0,7)===m?b.saldoDia:today()),r:Math.round(b.ajusteMes*100)/100,x:1});}});
   var prev=D.settings.botsCache||{};
   if(JSON.stringify(list)===JSON.stringify(prev.bots||[])&&JSON.stringify(days)===JSON.stringify(prev.days||[]))return;
   D.settings.botsCache={at:today(),bots:list,days:days};save();
@@ -3019,7 +3021,7 @@ function delRec(coll,id){
 <script>
 /* ═══════════════ BOOT ═══════════════ */
 var publicSession=null;
-var APP_VERSION="2026.12.01.18";   // súbela cada vez que publiques, para saber qué copia tiene el celular
+var APP_VERSION="2026.12.03.19";   // súbela cada vez que publiques, para saber qué copia tiene el celular
 function start(){
   window.__started=true;
   storageOK=probarStorage();

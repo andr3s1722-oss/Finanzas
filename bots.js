@@ -50,7 +50,11 @@ function summarize(rows,today,capitals,manual){
   /* Capital = saldo de hoy menos lo ganado hasta ese día (lo que queda es lo que se depositó y no se retiró). */
   if(s.saldo!==null){
    var ganadoHastaSaldo=r2((rows||[]).filter(function(r){return r.bot===b&&r.day<=s.saldoDia;}).reduce(function(a,r){return a+num(r.resultado);},0));
-   if(has(capitals[b])){s.capital=r2(num(capitals[b]));s.ganado=r2(s.saldo-s.capital);s.bonos=r2(s.ganado-s.total);}   /* con depósito conocido: lo ganado es saldo − depositado */
+   if(has(capitals[b])){s.capital=r2(num(capitals[b]));s.ganado=r2(s.saldo-s.capital);s.bonos=r2(s.ganado-s.total);   /* con depósito conocido: lo ganado es saldo − depositado */
+    /* Bot nuevo (casi sin días antes de este mes): lo que el saldo dice de más o de menos que las compras es de este mes.
+       Si no, un bot que reporta −33 con el saldo en el mismo lugar mostraría −33 de ingreso. */
+    var antes=(rows||[]).filter(function(r){return r.bot===b&&r.day<month+'-01';}).length;
+    if(antes<=1&&Math.abs(s.bonos)>=0.005){s.ajusteMes=s.bonos;s.mes=r2(s.mes+s.bonos);tot.mes+=s.bonos;}}
    else s.capital=r2(s.saldo-ganadoHastaSaldo);
    tot.saldo+=s.saldo;tot.capital+=s.capital;tot.bonos+=s.bonos;tot.conSaldo++;
   }
