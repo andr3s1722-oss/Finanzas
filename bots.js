@@ -164,8 +164,11 @@ function draw(){
    +(state.loading?'':'<button class="btn" onclick="Bots.load(true)">Reintentar</button>')+'</div>';return;}
  var sum=summarize(state.rows,today,state.capitals,manual()),t=sum.total;
  box.innerHTML=STYLE
-  +'<div class="hero"><div class="hero-l">Bots de trading · saldo total</div><div class="hero-v num">'+usd(t.saldo)+'</div>'
-  +'<div class="hero-s">Capital puesto '+usd(t.capital)+' · ganado <span class="'+cls(t.ganado)+'">'+usd(t.ganado,true)+'</span>'+(t.rendimiento!=null?' ('+(t.rendimiento>=0?'+':'')+t.rendimiento.toFixed(1)+'%)':'')+'</div>'
+  +'<div class="hero"><div class="hero-l">Bots de trading · entre todos</div>'
+  +'<div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-end">'
+  +'<div><div class="hero-s" style="margin:0">Dinero depositado</div><div class="hero-v num">'+usd(t.capital)+'</div></div>'
+  +'<div><div class="hero-s" style="margin:0">Ganado</div><div class="hero-v num '+cls(t.ganado)+'">'+usd(t.ganado,true)+'</div></div></div>'
+  +'<div class="hero-s">Saldo total '+usd(t.saldo)+(t.rendimiento!=null?' · '+(t.rendimiento>=0?'+':'')+t.rendimiento.toFixed(1)+'% sobre lo depositado':'')+'</div>'
   +'<div class="hero-row"><div class="hero-chip"><div class="l">Hoy</div><div class="v num '+cls(t.hoy)+'">'+usd(t.hoy,true)+'</div></div>'
   +'<div class="hero-chip"><div class="l">Semana</div><div class="v num '+cls(t.semana)+'">'+usd(t.semana,true)+'</div></div>'
   +'<div class="hero-chip"><div class="l">Mes</div><div class="v num '+cls(t.mes)+'">'+usd(t.mes,true)+'</div></div></div></div>'
